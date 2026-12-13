@@ -29,26 +29,29 @@ def menu_router(
     """
     # BACK NAVIGATION DEFAULT CONFIGURATION
     # Automatically injects backward navigation support into sub-menus unless explicitly configured as the main menu.
+    router_kwargs: dict[str, Any] = dict(kwargs)
     if not is_main_menu:
-        kwargs.setdefault("allow_back", True)
+        router_kwargs.setdefault("allow_back", True)
 
     # PERSISTENT LIFECYCLE ROUTING LOOP
     # Continuously evaluates options (resolving dynamic callables if needed) and runs the menu controller,
     # handling navigation back signals, exit requests, and value returns.
     while True:
         resolved_options = options() if callable(options) else options
+        if not resolved_options:
+            return None
 
-        result = menu_controller(resolved_options, **kwargs)
+        result = menu_controller(resolved_options, **router_kwargs)
 
         # NAVIGATION BACK CHECK
         # Breaks out of the lifecycle loop if the user triggers a backward navigation signal.
         if result == "BACK":
-            break
+            return "BACK" if returns_value else None
 
         # MAIN MENU EXIT CHECK
         # Terminates the lifecycle loop if the main menu registers an explicit exit command.
         if is_main_menu and result == "EXIT":
-            break
+            return None
 
         # VALUE RETURN GATE
         # Returns the execution result immediately if value-returning mode is enabled and output is valid.

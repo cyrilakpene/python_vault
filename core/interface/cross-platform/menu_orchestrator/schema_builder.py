@@ -29,13 +29,17 @@ def build_ui_schema(
         tuple[dict[str, Any], dict[str, Any]]: A tuple containing the fully constructed UI schema dictionary
             and the resolved layout defaults dictionary.
     """
+    cfg = ui_config or {}
+
     # TEMPLATE RESOLUTION & DEFAULT FALLBACK
     # Determines the active row template based on explicit arguments, configuration overrides,
     # or intelligent defaults tailored to mnemonic versus numeric selection modes.
-    if not template:
-        template = (ui_config or {}).get("row_template")
-        if not template:
-            template = "[{key}] {label:<16}" if is_mnemonic else "{key:<2}. {label}"
+    default_template = "[{key}] {label:<16}" if is_mnemonic else "{key:<2}. {label}"
+    resolved_template = (
+        template
+        if template is not None
+        else (cfg.get("row_template") or default_template)
+    )
 
     # LAYOUT DEFAULTS INITIALIZATION & CONFIGURATION OVERRIDES
     # Establishes base layout defaults for identifier types and column counts,
@@ -43,7 +47,7 @@ def build_ui_schema(
     layout_defaults: dict[str, Any] = {
         "id_type": "mnemonic" if is_mnemonic else "auto_int",
         "cols": 2 if shorthand else 1,
-        "row_template": template,
+        "row_template": resolved_template,
     }
 
     if ui_config:
@@ -63,7 +67,7 @@ def build_ui_schema(
     # SPATIAL & GRID PROPERTY INJECTION
     # Iterates through recognized 2D grid and box styling keys, injecting them into the section specification
     # if present within the resolved layout configuration.
-    for spatial_key in (
+    spatial_keys = (
         "id",
         "x",
         "y",
@@ -74,7 +78,8 @@ def build_ui_schema(
         "has_box",
         "border_style",
         "raw_block",
-    ):
+    )
+    for spatial_key in spatial_keys:
         if spatial_key in layout_defaults:
             section_spec[spatial_key] = layout_defaults[spatial_key]
 

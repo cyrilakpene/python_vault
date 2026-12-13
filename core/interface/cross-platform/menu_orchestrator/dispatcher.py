@@ -4,6 +4,97 @@ from typing import Any, Callable, cast
 from .constants import report_status, LogContext, context, log_path  # type: ignore[import-not-found]
 
 
+# ENTRY INDEX RESOLVER ENGINE
+# Normalizes a selection token and resolves its matching index in the menu entries list,
+# supporting both mnemonic hotkey lookup and 1-based numeric index parsing.
+# [>] RESOLVING ENTRY INDEX
+def _resolve_entry_index(
+    selection_str: str,
+    entries: list[dict[str, Any]],
+    is_mnemonic: bool,
+) -> int:
+    """Resolves a normalized token string to a valid index in `entries`, or -1."""
+    # MNEMONIC HOTKEY OR NUMERIC INDEX LOOKUP
+    # Matches against lowercased hotkeys when mnemonic mode is active, or parses a 1-based integer index otherwise.
+    if is_mnemonic:
+        return next(
+            (i for i, e in enumerate(entries) if e["hotkey"].lower() == selection_str),
+            -1,
+        )
+    try:
+        return int(selection_str) - 1
+    except (ValueError, TypeError):
+        return -1
+
+
+# DYNAMIC SIGNATURE BINDER & CALLBACK INVOKER
+# Inspects a target callback's parameter signature and binds matching values from the context pool,
+# falling back to positional state/dictionary arguments or zero-argument invocation.
+# [>] INVOKING CALLBACK WITH CONTEXT
+def _invoke_with_context(
+    target_func: Callable[..., Any],
+    sig: inspect.Signature,
+    params: list[inspect.Parameter],
+    active_state: dict[str, Any],
+    context_pool: dict[str, Any],
+) -> Any:
+    """Binds signature parameters dynamically from `context_pool` or falls back positionally."""
+    bound_kwargs: dict[str, Any] = {}
+    unmapped_params: list[inspect.Parameter] = []
+
+    # PARAMETER MATCHING & RESOLUTION LOOP
+    # Iterates over signature parameters to bind matching keys from the context pool or capture unmapped inputs.
+    for p in params:
+        if p.name in context_pool:
+            bound_kwargs[p.name] = context_pool[p.name]
+        elif p.kind in (
+            inspect.Parameter.POSITIONAL_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        ):
+            unmapped_params.append(p)
+
+    # CALLBACK EXECUTION & FALLBACK RESOLUTION
+    # Binds parameters dynamically by name, falls back to positional dictionary unpacking for external handlers,
+    # or defaults to zero-argument invocation.
+    if bound_kwargs and len(bound_kwargs) == len(params):
+        # Fully mapped keyword binding
+        bound = sig.bind_partial(**bound_kwargs)
+        bound.apply_defaults()
+        return target_func(*bound.args, **bound.kwargs)
+
+    if (
+        unmapped_params
+        and len(params) == 1
+        and unmapped_params[0].default is inspect.Parameter.empty
+    ):
+        # Single unmapped positional parameter (legacy state handler)
+        return target_func(active_state)
+
+    if unmapped_params and all(
+        p.annotation is dict or "dict" in str(p.annotation).lower()
+        for p in unmapped_params
+    ):
+        # Unmapped positional parameters expecting multiple dictionaries:
+        # Extracts nested dict values from state or passes state as positional fallback.
+        pos_args: list[dict[str, Any]] = [
+            cast(dict[str, Any], v)
+            for v in active_state.values()
+            if isinstance(v, dict)
+        ]
+        if len(pos_args) >= len(unmapped_params):
+            return target_func(*pos_args[: len(unmapped_params)])
+        return target_func(active_state)
+
+    if bound_kwargs:
+        # Partial keyword binding with remaining default values
+        bound = sig.bind_partial(**bound_kwargs)
+        bound.apply_defaults()
+        return target_func(*bound.args, **bound.kwargs)
+
+    # Default zero-argument fallback execution
+    return target_func()
+
+
 # TOKEN DISPATCH & EXECUTION ROUTING ENGINE
 # This utility normalizes operator input tokens (single or batch), maps symbols back to functional vectors,
 # inspects target function signatures to conditionally inject telemetry state, dynamic context, or multiple dictionary arguments,
@@ -43,27 +134,13 @@ def dispatch_tokens(
     )
 
     selected_results: list[Any] = []
+    active_state = state if state is not None else {}
 
     # SELECTION TOKEN ITERATION & LOOKUP LOOP
     # Iterates through each selection token, performing either mnemonic hotkey matching
     # or numeric index parsing depending on the active mode.
     for selection_str in tokens:
-        idx: int = -1
-
-        if is_mnemonic:
-            idx = next(
-                (
-                    i
-                    for i, e in enumerate(entries)
-                    if e["hotkey"].lower() == selection_str
-                ),
-                -1,
-            )
-        else:
-            try:
-                idx = int(selection_str) - 1
-            except (ValueError, TypeError):
-                idx = -1
+        idx = _resolve_entry_index(selection_str, entries, is_mnemonic)
 
         # BOUNDS VERIFICATION & SIGNATURE INSPECTION
         # Validates whether the resolved index falls within valid entry bounds, retrieves the target callback,
@@ -75,8 +152,6 @@ def dispatch_tokens(
 
             sig: inspect.Signature = inspect.signature(target_func)
             params = list(sig.parameters.values())
-
-            active_state = state if state is not None else {}
 
             # DYNAMIC CONTEXT POOL PREPARATION
             # Assembles available execution context parameters into a unified lookup map.
@@ -95,61 +170,12 @@ def dispatch_tokens(
                 if k not in context_pool:
                     context_pool[k] = v
 
-            bound_kwargs: dict[str, Any] = {}
-            unmapped_params: list[inspect.Parameter] = []
-
-            # PARAMETER MATCHING & RESOLUTION LOOP
-            # Iterates over signature parameters to bind matching keys from the context pool or capture unmapped inputs.
-            for p in params:
-                if p.name in context_pool:
-                    bound_kwargs[p.name] = context_pool[p.name]
-                elif p.kind in (
-                    inspect.Parameter.POSITIONAL_ONLY,
-                    inspect.Parameter.POSITIONAL_OR_KEYWORD,
-                ):
-                    unmapped_params.append(p)
-
-            # CALLBACK EXECUTION & FALLBACK RESOLUTION
-            # Binds parameters dynamically by name, falls back to positional dictionary unpacking for external handlers,
-            # or defaults to zero-argument invocation.
             try:
-                if bound_kwargs and len(bound_kwargs) == len(params):
-                    # Fully mapped keyword binding
-                    bound = sig.bind_partial(**bound_kwargs)
-                    bound.apply_defaults()
-                    selected_results.append(target_func(*bound.args, **bound.kwargs))
-                elif (
-                    unmapped_params
-                    and len(params) == 1
-                    and unmapped_params[0].default is inspect.Parameter.empty
-                ):
-                    # Single unmapped positional parameter (legacy state handler)
-                    selected_results.append(target_func(active_state))
-                elif unmapped_params and all(
-                    p.annotation is dict or "dict" in str(p.annotation).lower()
-                    for p in unmapped_params
-                ):
-                    # Unmapped positional parameters expecting multiple dictionaries:
-                    # Extracts nested dict values from state or passes state as positional fallback.
-                    pos_args: list[dict[str, Any]] = [
-                        cast(dict[str, Any], v)
-                        for v in active_state.values()
-                        if isinstance(v, dict)
-                    ]
-                    if len(pos_args) >= len(unmapped_params):
-                        selected_results.append(
-                            target_func(*pos_args[: len(unmapped_params)])
-                        )
-                    else:
-                        selected_results.append(target_func(active_state))
-                elif bound_kwargs:
-                    # Partial keyword binding with remaining default values
-                    bound = sig.bind_partial(**bound_kwargs)
-                    bound.apply_defaults()
-                    selected_results.append(target_func(*bound.args, **bound.kwargs))
-                else:
-                    # Default zero-argument fallback execution
-                    selected_results.append(target_func())
+                selected_results.append(
+                    _invoke_with_context(
+                        target_func, sig, params, active_state, context_pool
+                    )
+                )
             except (TypeError, ValueError) as e:
                 report_status(
                     state="warn",

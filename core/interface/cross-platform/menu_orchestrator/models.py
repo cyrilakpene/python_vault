@@ -1,7 +1,22 @@
 from __future__ import annotations
 
-from typing import Any, Callable
 from dataclasses import dataclass, field
+from typing import Any, Callable
+
+
+# UI CONFIG NORMALIZATION ENGINE
+# Converts a UIConfig dataclass instance into its dictionary form or passes through
+# an existing dictionary/None value cleanly for downstream schema and execution builders.
+# [>] RESOLVING UI CONFIGURATION
+def _resolve_ui_config(
+    ui_config: UIConfig | dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Normalizes a `UIConfig` instance or mapping into a plain dictionary."""
+    # CONFIG TYPE NORMALIZATION
+    # Extracts dictionary fields when given a UIConfig instance, or returns the value as-is.
+    if isinstance(ui_config, UIConfig):
+        return ui_config.to_dict()
+    return ui_config
 
 
 # DATA MODEL ENGINE: MENU ENTRY METADATA COMPOSITOR
@@ -100,11 +115,7 @@ class MenuConfig:
 
         # UI CONFIGURATION RESOLUTION
         # Normalizes UIConfig dataclass instances or dictionary maps into dictionary form.
-        resolved_ui_config = (
-            self.ui_config.to_dict()
-            if isinstance(self.ui_config, UIConfig)
-            else self.ui_config
-        )
+        resolved_ui_config = _resolve_ui_config(self.ui_config)
 
         kwargs: dict[str, Any] = {
             "options": self.options,
@@ -132,9 +143,7 @@ class MenuConfig:
 class RouterOptions:
     """Configuration wrapper for menu_router persistent lifecycle execution."""
 
-    options: (
-        dict[str, Callable[..., Any]] | Callable[[], dict[str, Callable[..., Any]]]
-    )
+    options: dict[str, Callable[..., Any]] | Callable[[], dict[str, Callable[..., Any]]]
     is_main_menu: bool = False
     returns_value: bool = False
     controller_config: MenuConfig | None = None
@@ -161,11 +170,7 @@ class RouterOptions:
             # UNPACK CONTROLLER PARAMETERS
             # Extracts configuration values from the embedded MenuConfig dataclass.
             cfg = self.controller_config
-            resolved_ui_config = (
-                cfg.ui_config.to_dict()
-                if isinstance(cfg.ui_config, UIConfig)
-                else cfg.ui_config
-            )
+            resolved_ui_config = _resolve_ui_config(cfg.ui_config)
 
             kwargs.update(
                 {

@@ -225,22 +225,58 @@ def copy_and_transform_folder(
     return dest_path
 
 
-"""source = Path.home() / "Documents/debian_package/mkv-encode-1.1.0"
-destination = Path.home() / "Documents/github/project/mkv-encode-1.1.0"
+source = Path.home() / "Documents/debian_package/mkv-encode-1.1.0"
+destination = Path.home() / "Documents/github/project/mkv-encode-1.2.0"
+
+replacements = {"""prepare_environment(
+    prod_path="/usr/lib/mkv-encode",
+    dev_path="/home/cyril/Documents/debian_package/mkv-encode-1.1.0/usr/lib/mkv-encode",
+)""": 'prepare_environment(prod_path="/usr/lib/mkv-encode")'}
 
 copy_and_transform_folder(
     source=source,
     destination=destination,
     remove_targets=["__pycache__", ".mypy_cache"],
-)"""
+    transform_dict=replacements,
+)
 
-source = (
+"""source = Path.home() / "Documents/debian_package/secure-note-1.0.1"
+destination = Path.home() / "Documents/github/project/secure-note-1.0.1"
+
+copy_and_transform_folder(
+    source=source,
+    destination=destination,
+    remove_targets=["__pycache__", ".mypy_cache"],
+)
+"""
+
+"""source = Path.home() / "Documents/debian_package/data-representator-1.0.0"
+destination = Path.home() / "Documents/github/project/data-representator-1.0.0"
+
+copy_and_transform_folder(
+    source=source,
+    destination=destination,
+    remove_targets=["__pycache__", ".mypy_cache"],
+)
+"""
+
+"""source = Path.home() / "Documents/debian_package/auto-snapshot-2.0.0"
+destination = Path.home() / "Documents/github/project/auto-snapshot-2.0.0"
+
+copy_and_transform_folder(
+    source=source,
+    destination=destination,
+    remove_targets=["__pycache__", ".mypy_cache"],
+)
+"""
+
+"""source = (
     Path.home()
-    / "/home/cyril/Documents//debian_package/mkv-encode-1.1.0/usr/lib/mkv-encode/interface/output_interceptor"
+    / "/home/cyril/Documents//debian_package/mkv-encode-1.1.0/usr/lib/mkv-encode/interface/menu_orchestrator"
 )
 destination = (
     Path.home()
-    / "/home/cyril/Documents/github/python_vault/core/interface/cross-platform/output_interceptor"
+    / "/home/cyril/Documents/github/python_vault/core/interface/cross-platform/menu_orchestrator"
 )
 
 replacements = {
@@ -258,7 +294,7 @@ copy_and_transform_folder(
     transform_extensions=[".py"],
     remove_targets=["__pycache__"],
     keep_files=["README.md"],
-)
+)"""
 
 """source = (
     Path.home()

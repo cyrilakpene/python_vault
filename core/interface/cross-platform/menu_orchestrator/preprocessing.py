@@ -52,35 +52,35 @@ def preprocess_options(
 
     # WORKING OPTIONS INITIALIZATION & MNEMONIC MODE RESOLUTION
     # Initializes a working copy of options and determines whether mnemonic hotkey mode is active.
-    working_options = dict(options)
-    is_mnemonic = shorthand or (
-        ui_config is not None and ui_config.get("id_type") == "mnemonic"
-    )
+    cfg = ui_config or {}
+    working_options: dict[str, Callable[..., Any]] = dict(options)
+    is_mnemonic = shorthand or (cfg.get("id_type") == "mnemonic")
 
     # BACKWARD NAVIGATION INJECTION
     # Appends a standardized back navigation option to the working options dictionary if permitted.
     if allow_back:
         back_label = "[b]ack" if is_mnemonic else "Go Back"
-        working_options[back_label] = lambda: "__BACK__"
+        working_options.setdefault(back_label, lambda: "__BACK__")
 
-    options_labels: list[str] = list(working_options.keys())
     entries: list[dict[str, Any]] = []
-    acronym_map: dict[str, str] = (ui_config or {}).get("acronyms", {})
+    acronym_map: dict[str, str] = cfg.get("acronyms") or {}
 
     # OPTION ENTRY PARSING & METADATA EXTRACTION LOOP
     # Iterates through option labels to extract hotkeys, normalize text casing, apply acronym overrides,
     # and build structured entry metadata records.
-    for label in options_labels:
+    for label in working_options:
         hotkey = ""
         working_label = label
+
         if is_mnemonic:
-            if "[" in label and "]" in label:
-                hotkey = label.split("[")[1].split("]")[0]
-                working_label = label.replace(f"[{hotkey}]", hotkey)
+            open_idx = label.find("[")
+            close_idx = label.find("]", open_idx + 1) if open_idx != -1 else -1
+            if open_idx != -1 and close_idx != -1:
+                hotkey = label[open_idx + 1 : close_idx]
+                working_label = label.replace(f"[{hotkey}]", hotkey, 1)
             else:
                 hotkey = label
 
-        if is_mnemonic:
             display_label = working_label.replace("_", " ")
         else:
             display_label = working_label.replace("_", " ").title()
@@ -107,11 +107,11 @@ def preprocess_options(
     # EXAMPLE HINT GENERATION
     # Constructs representative example strings for batch or single-selection prompt displays.
     if is_mnemonic:
-        example_hint = (
-            ", ".join([e["hotkey"] for e in entries[:2]])
-            if batch and total_entries > 1
-            else (entries[0]["hotkey"] if entries else "key")
-        )
+        hotkeys = [e["hotkey"] for e in entries if e["hotkey"]]
+        if batch and len(hotkeys) > 1:
+            example_hint = ", ".join(hotkeys[:2])
+        else:
+            example_hint = hotkeys[0] if hotkeys else "key"
     else:
         example_hint = "1, 2" if batch and total_entries > 1 else "1"
 
