@@ -225,65 +225,36 @@ def copy_and_transform_folder(
     return dest_path
 
 
-source = Path.home() / "Documents/debian_package/mkv-encode-1.1.0"
+"""source = Path.home() / "Documents/debian_package/mkv-encode"
 destination = Path.home() / "Documents/github/project/mkv-encode-1.2.0"
 
-replacements = {"""prepare_environment(
+replacements = {""prepare_environment(
     prod_path="/usr/lib/mkv-encode",
     dev_path="/home/cyril/Documents/debian_package/mkv-encode-1.1.0/usr/lib/mkv-encode",
-)""": 'prepare_environment(prod_path="/usr/lib/mkv-encode")'}
+)"": 'prepare_environment(prod_path="/usr/lib/mkv-encode")'}
 
 copy_and_transform_folder(
     source=source,
     destination=destination,
     remove_targets=["__pycache__", ".mypy_cache"],
     transform_dict=replacements,
-)
+)"""
 
-"""source = Path.home() / "Documents/debian_package/secure-note-1.0.1"
-destination = Path.home() / "Documents/github/project/secure-note-1.0.1"
 
-copy_and_transform_folder(
-    source=source,
-    destination=destination,
-    remove_targets=["__pycache__", ".mypy_cache"],
-)
-"""
-
-"""source = Path.home() / "Documents/debian_package/data-representator-1.0.0"
-destination = Path.home() / "Documents/github/project/data-representator-1.0.0"
-
-copy_and_transform_folder(
-    source=source,
-    destination=destination,
-    remove_targets=["__pycache__", ".mypy_cache"],
-)
-"""
-
-"""source = Path.home() / "Documents/debian_package/auto-snapshot-2.0.0"
-destination = Path.home() / "Documents/github/project/auto-snapshot-2.0.0"
-
-copy_and_transform_folder(
-    source=source,
-    destination=destination,
-    remove_targets=["__pycache__", ".mypy_cache"],
-)
-"""
-
-"""source = (
+source = (
     Path.home()
-    / "/home/cyril/Documents//debian_package/mkv-encode-1.1.0/usr/lib/mkv-encode/interface/menu_orchestrator"
+    / "/home/cyril/Documents//debian_package/mkv-encode/usr/lib/mkv-encode/interface/user_input"
 )
 destination = (
     Path.home()
-    / "/home/cyril/Documents/github/python_vault/core/interface/cross-platform/menu_orchestrator"
+    / "/home/cyril/Documents/github/python_vault/core/interface/linux/user_input"
 )
 
 replacements = {
     "from interface.status_reporter import report_status, LogContext  # type: ignore[import-not-found]": "from status_reporter import report_status, LogContext  # type: ignore[import-not-found]",
     "from security.runtime_pkg import context, log_path  # type: ignore[import-not-found]": "from runtime_pkg import context, log_path  # type: ignore[import-not-found]",
     "from interface.heuristic_renderer import heuristic_ui_renderer  # type: ignore[import-not-found]": "from heuristic_renderer import heuristic_ui_renderer  # type: ignore[import-not-found]",
-    "from interface.user_input import user_input  # type: ignore[import-not-found]": "from heuristic_renderer import heuristic_ui_renderer  # type: ignore[import-not-found]",
+    "from interface.user_input import user_input  # type: ignore[import-not-found]": "from user_input import user_input  # type: ignore[import-not-found]",
     "from database.json_pipeline import get_deep_value  # type: ignore[import-not-found]": "from json_pipeline import get_deep_value  # type: ignore[import-not-found]",
 }
 
@@ -294,21 +265,4 @@ copy_and_transform_folder(
     transform_extensions=[".py"],
     remove_targets=["__pycache__"],
     keep_files=["README.md"],
-)"""
-
-"""source = (
-    Path.home()
-    / "/home/cyril/Documents/debian_package/mkv-encode-1.1.0/usr/lib/mkv-encode/interface/status_reporter"
 )
-destination = (
-    Path.home()
-    / "/home/cyril/Documents/github/python_vault/core/interface/cross-platform/status_reporter"
-)
-
-copy_and_transform_folder(
-    source=source,
-    destination=destination,
-    transform_extensions=[".py"],
-    remove_targets=["__pycache__"],
-    keep_files=["README.md"],
-)"""
