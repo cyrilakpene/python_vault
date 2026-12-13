@@ -1,145 +1,117 @@
-# Comprehensive Reference Guide: The `user_input()` Engine
+# `user_input` Package Reference
 
-The `user_input()` function serves as an architectural gatekeeper and sanitization firewall for human-to-machine data transfer. By decoupling data definitions (the schema) from collection logic, it ensures that all inbound state changes are validated, type-casted, and normalized before reaching core application logic.
+`user_input()` is a schema-driven terminal input collector for Linux CLI applications. It validates and casts
+values, enforces boundaries, supports interactive selection grids and password prompts, and reports collection
+status through the package status-reporter infrastructure.
 
----
+## Importing
 
-## 1. Core Function Signature & Parameters
+```python
+from interface.user_input import (
+    user_input,
+    verify_password,
+    UserCancelError,
+    MaxRetriesExceededError,
+)
+```
+
+## Function signature
 
 ```python
 def user_input(
-    schema: list[dict[str, Any]], silent: bool = False, critical: bool = False
+    schema: list[dict[str, Any]],
+    silent: bool = False,
+    critical: bool = False,
 ) -> dict[str, Any]:
 ```
 
-* **`schema`**: A list of dictionaries defining the structure, type, and rules for each required input.
-* **`silent`**: A global boolean override that suppresses non-essential feedback during the collection process.
-* **`critical`**: An enforcement flag where the engine loops indefinitely until valid data is provided for required fields if set to `True`.
+- `schema`: a list of field dictionaries.
+- `silent`: suppresses the normal session-start and progress status output.
+- `critical`: makes every field critical unless that field overrides `critical`.
 
----
+`silent` and `critical` are function-level defaults. Each field can set `"critical": True` or `False` to override
+the function-level value.
 
-## 2. Schema Key & Option Matrix
+## Field schema
 
-Every field dictionary within the schema list can accept a combination of core identifiers, type casting definitions, input handlers, boundary limits, and dynamic parameters.
+Every field may contain the following keys:
 
-### Core Identification & Behavior Keys
-* **`key`**: Unique identifier string for the resulting dictionary field (defaults to `"unknown"`).
-* **`label`**: Human-readable label displayed during the terminal prompt (defaults to the value of `key`).
-* **`default`**: Fallback value applied if the user input is empty or if casting fails in non-critical mode.
-* **`critical`**: Field-level enforcement flag that overrides the global function-level critical setting.
+| Key | Description |
+| --- | --- |
+| `key` | Output dictionary key. Defaults to `"unknown"`. |
+| `label` | Prompt label. Defaults to `key`. |
+| `cast` | Value converter. Defaults to `"str"`. |
+| `input` | Prompt strategy: `"default"`, `"password"`, or `"select"`. |
+| `default` | Used when input is empty and as the non-critical cast-failure fallback. |
+| `critical` | Overrides the function-level critical mode for this field. |
+| `min` | Minimum number, string length, or collection length. |
+| `max` | Maximum number, string length, or collection length. |
+| `choices` | Allowed values. Dictionary choices are displayed and compared by their `"name"` value. |
+| `allow_other` | When `"Other"` is selected, prompts for custom text and removes `choices` for that custom cast. |
+| `fallback_state` | Status state used with `fallback_message` for non-critical failures. |
+| `fallback_message` | Custom status message used after a non-critical failure fallback. |
 
-### Type Casting Options (`cast`)
-The `cast` key determines how the input string is parsed and transformed. Supported options include:
-* Primitive types: `"str"`, `"int"`, `"float"`, `"bool"`
-* Collections: `"list_str"`, `"list_int"`, `"list_float"`, `"tuple_str"`, `"tuple_int"`, `"tuple_float"`
-* Specialized types: `"path"`, `"timestamp"`, `"password"`
+Additional caster-specific keys are passed dynamically by inspecting the caster function signature.
 
-### Input Handlers (`input`) & Layout Keys
-The `input` key selects the interactive mechanism used to gather data.
-* `"default"`: Standard terminal text input.
-* `"password"`: Hidden text prompt using `getpass`.
-* `"select"`: Interactive 2D grid arrow/WASD option selector.
+## Cast types
 
-### Validation & Boundary Keys
-* **`min`**: Lower bound constraint for numeric magnitudes, string lengths, or collection sizes.
-* **`max`**: Upper bound constraint for numeric magnitudes, string lengths, or collection sizes.
-* **`choices`**: List of discrete permitted values which can be scalars or dictionaries with a `"name"` key.
+| `cast` | Result |
+| --- | --- |
+| `"str"` | `str` |
+| `"int"` | `int` |
+| `"float"` | `float` |
+| `"bool"` | `True`/`False` from yes/no, true/false, y/n, 1/0, or t/f |
+| `"list_str"` | `list[str]` from comma-separated or list-like text |
+| `"list_int"` | `list[int]` from comma-separated integers |
+| `"list_float"` | `list[float]` from comma-separated floats |
+| `"tuple_str"` | `tuple[str, ...]` |
+| `"tuple_int"` | `tuple[int, ...]`; one value becomes `(0, value)` |
+| `"tuple_float"` | `tuple[float, ...]`; one value becomes `(0.0, value)` |
+| `"path"` | Absolute, expanded, quote-cleaned filesystem path |
+| `"timestamp"` | Integer seconds from `HH:MM:SS`, `MM:SS`, or a scalar |
+| `"password"` | Password policy result or PBKDF2 hash |
 
-### Dynamic Caster Parameters (Advanced Reflection)
-Because the engine uses signature reflection (`_resolve_caster`), any keyword argument accepted by a specific underlying caster function can be passed directly inside the schema dictionary. 
-* For **paths (`cast="path"`)**:
-  * **`is_file`**: Boolean enforcement ensuring the target path points to an actual file rather than a directory.
-* For **passwords (`cast="password"`)**:
-  * **`min_len`**: Minimum character length required.
-  * **`is_new`**: Flag indicating whether to enforce creation complexity rules or authentication attempt limits.
-  * **`attempt`**: 1-indexed counter tracking active password verification attempts.
-  * **`max_retries`**: Maximum allowable authentication retries before raising a terminal error.
-  * **`require_uppercase`**: Flag mandating at least one uppercase letter for new credentials.
-  * **`require_number`**: Flag mandating at least one numeric digit for new credentials.
-  * **`require_special`**: Flag mandating at least one special character for new credentials.
-  * **`store_hash`**: Flag returning a salted PBKDF2 hash instead of plaintext.
-  * **`verifier`**: Optional custom callable taking a password string and returning a boolean verification status.
-* For **select options (`input="select"`)**:
-  * **`cols`** Takes the number of rows the option menu should be rendered with.
+Integer and float list parsers support sparse positional overlays over a list default. For example, if the
+default is `[10, 20, 30]`, entering `, 25` leaves the first and last values unchanged.
 
----
+### Collection examples
 
-## 3. Comprehensive Schema Examples
-
-The following examples demonstrate how to construct schema dictionaries utilizing every available feature:
-
-### Core Identification, Labeling, and Defaults
 ```python
-{
-    "key": "username",
-    "label": "Enter your username",
-    "cast": "str",
-    "default": "guest_user",
-    "critical": False
-}
-```
-
-### Complete Range of Casting Types (`cast`)
-```python
-# Strings, Numbers, and Booleans
-{"key": "name", "cast": "str"}
-{"key": "age", "cast": "int", "default": 25}
-{"key": "score", "cast": "float", "default": 98.6}
-{"key": "agree", "cast": "bool", "default": True}
-
-# Collections (Lists and Tuples)
-{"key": "tags", "cast": "list_str", "default": ["python", "code"]}
+{"key": "tags", "cast": "list_str", "default": ["python", "cli"]}
 {"key": "ids", "cast": "list_int", "default": [1, 2, 3]}
-{"key": "coordinates", "cast": "list_float", "default": [10.5, 20.1]}
-{"key": "slice_range", "cast": "tuple_int", "default": (0, 10)}
-{"key": "bounds", "cast": "tuple_float", "default": (0.0, 1.0)}
-{"key": "options_tuple", "cast": "tuple_str", "default": ("opt1", "opt2")}
-
-# Advanced Systems and Formats
-{"key": "config_file", "cast": "path", "default": "/etc/config.json"}
-{"key": "start_time", "cast": "timestamp", "default": "01:30:00"}
-{"key": "secret", "cast": "password"}
+{"key": "weights", "cast": "list_float", "default": [0.25, 0.75]}
+{"key": "slice", "cast": "tuple_int", "default": (0, 100)}
+{"key": "time_range", "cast": "tuple_float", "default": (0.0, 10.0)}
+{"key": "names", "cast": "tuple_str", "default": ("Ada", "Grace")}
 ```
 
-### Interactive Selector with Grid Layout (`input="select"`)
+## Input strategies
+
+### Default input
+
+`"default"` reads a stripped line from `input()`.
+
 ```python
 {
-    "key": "environment",
-    "label": "Select deployment environment",
+    "key": "name",
+    "label": "Name",
     "cast": "str",
-    "input": "select",
-    "choices": ["development", "staging", "production"],
-    "cols": 3,
-    "default": "development"
+    "input": "default",
+    "default": "guest",
 }
 ```
 
-### Boundary and Constraint Enforcement (`min`, `max`, `choices`)
-```python
-{
-    "key": "age_limit",
-    "cast": "int",
-    "min": 18,
-    "max": 99,
-    "choices": [18, 21, 25, 30, 99]
-}
-```
+### Password input
 
-### Advanced Path Validation (`is_file`)
-```python
-{
-    "key": "input_file",
-    "label": "Select data file",
-    "cast": "path",
-    "is_file": True  # Enforces that the path must be a regular file, not a directory
-}
-```
+`"password"` uses `getpass` to hide terminal input.
 
-### Advanced Password Policy & Hashing Configuration
+New passwords default to a minimum length of 8 and require uppercase, numeric, and special characters unless
+their corresponding options are disabled.
+
 ```python
 {
-    "key": "new_password",
-    "label": "Create a secure password",
+    "key": "password",
+    "label": "New password",
     "cast": "password",
     "input": "password",
     "is_new": True,
@@ -148,25 +120,146 @@ The following examples demonstrate how to construct schema dictionaries utilizin
     "require_number": True,
     "require_special": True,
     "store_hash": True,
-    "max_retries": 3,
-    "verifier": lambda pwd: len(pwd) > 0  # Optional verification callback
 }
 ```
 
----
+Supported password keys:
 
-## 4. Runtime Behavior, Special States, & Exceptions
+- `min_len`
+- `is_new`
+- `attempt`
+- `max_retries`
+- `require_uppercase`
+- `require_number`
+- `require_special`
+- `store_hash`
+- `verifier`
 
-Beyond schema configuration, `user_input()` features built-in execution states and automatic handling:
+When `is_new=False`, `verifier` may validate an existing password. It is called with the entered password and
+must return `True` or `False`. Authentication failures count toward `max_retries`.
 
-### Special Return States & Error Handling
-* **`__status__ = "MAX_RETRIES_EXCEEDED"`**: Injected into the result dictionary if a critical or password field breaches its maximum retry attempts limit.
-* **Empty Dictionary `{}`**: Returned immediately if the inbound schema structural check fails where `schema` is not a list.
-* **`UserCancelError`**: Raised safely when the user inputs an explicit interrupt signal via `Ctrl+C` or `SIGINT`.
+For stored credentials, `verify_password(stored_hash, candidate_password)` verifies a password against the
+`salt:hash` format produced with `store_hash=True`. `hash_password()` is available directly from
+`core/interface/linux/user_input/security.py`, but is not currently exported from the package `__init__.py`.
 
-### Automatically Injected Runtime Metadata
-Through runtime reflection (`_resolve_caster`), the engine automatically handles context injection behind the scenes:
-* **`attempt`**: Automatically tracked and incremented during retry sequences.
-* **`field` / `current_field`**: Bound automatically to collection parsers such as `_parse_list_int` or `_parse_tuple_int` to handle positional array overlays against pre-existing defaults.
+### Interactive select input
 
-> **Note on Fail-safes:** In non-critical mode, if a casting or validation exception occurs, the engine automatically falls back to an explicit schema default or an architectural fallback constant such as `None` or an empty list to preserve runtime flow.
+`"select"` creates a Linux terminal grid. Navigate with arrow keys or WASD and press Enter to confirm.
+
+```python
+{
+    "key": "environment",
+    "label": "Environment",
+    "cast": "str",
+    "input": "select",
+    "choices": ["development", "staging", "production", "Other"],
+    "allow_other": True,
+    "cols": 2,
+    "default": "development",
+}
+```
+
+`cols` controls grid columns and defaults to 2 for `select_option()`.
+
+Choices may also be dictionaries containing `"name"` with the default text input strategy; boundary validation
+unwraps the `"name"` value before checking membership. For `input="select"`, use scalar choice values for
+reliable rendering and returned values.
+
+## Path validation
+
+The `"path"` caster supports the following options:
+
+- `is_file=True` requires a regular file instead of a directory.
+- `extensions` accepts one extension or an iterable of extensions.
+
+Extensions are case-insensitive and may include or omit a leading dot:
+
+```python
+{
+    "key": "video",
+    "label": "Video file",
+    "cast": "path",
+    "is_file": True,
+    "extensions": ["mkv", ".mp4", "AVI"],
+}
+```
+
+The path is expanded with `expanduser()`, quote characters and outer whitespace are removed, and the result is
+converted to an absolute path. Missing paths, directories when `is_file=True`, and disallowed extensions raise
+`ValueError`.
+
+## Boundary validation
+
+After casting, `min`, `max`, and `choices` are validated:
+
+```python
+{
+    "key": "age",
+    "cast": "int",
+    "min": 18,
+    "max": 99,
+}
+
+{
+    "key": "name",
+    "cast": "str",
+    "min": 2,
+    "max": 50,
+}
+
+{
+    "key": "roles",
+    "cast": "list_str",
+    "min": 1,
+    "max": 3,
+    "choices": ["admin", "editor", "viewer"],
+}
+```
+
+- For numbers, `min` and `max` are numeric bounds.
+- For strings, they are character-length bounds.
+- For lists and tuples, they are collection-length bounds.
+- `choices` accepts scalars or dict entries containing `"name"`.
+- Booleans are not allowed to match numeric `0`/`1` choice entries.
+
+## Runtime behavior
+
+On a valid input, the field is stored under `key` in the returned dictionary.
+
+### Critical fields
+
+A critical field retries when it is:
+
+- Empty and has no applicable empty default.
+- Unable to cast.
+- Unable to pass boundary or choice validation.
+- A password that exceeds password policy or verification limits.
+
+Password fields are always handled as strict fields.
+
+### Non-critical failures
+
+For a non-critical field with a cast or validation failure:
+
+- An explicit `default` is returned.
+- If no default exists, list types return `[]` and all other types return `None`.
+- `fallback_message` and `fallback_state` can customize status reporting.
+
+### Special results
+
+- Invalid schema shape: `schema` must be a `list`; the schema initializer reports the structural mismatch.
+- Password retry exhaustion: the returned dictionary contains `"__status__": "MAX_RETRIES_EXCEEDED"`.
+- `Ctrl+C` or EOF: `_fetch_raw_input()` raises `UserCancelError`.
+- Unsupported `cast` or `input` values raise `ValueError` during schema initialization.
+
+## Exceptions
+
+```python
+from interface.user_input import (
+    UserCancelError,
+    MaxRetriesExceededError,
+)
+```
+
+- `UserCancelError` inherits directly from `BaseException`; catch it explicitly.
+- `MaxRetriesExceededError` inherits from `ValueError`.
